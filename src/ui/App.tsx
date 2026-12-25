@@ -30,9 +30,6 @@ export function App() {
       ) : (
         <Overview verdicts={verdicts.verdicts} />
       )}
-      <footer className="mt-10 border-t pt-4 text-sm text-muted-foreground">
-        <p>Прототип. Компания, вакансии, отзывы и рынок придуманы и сгенерированы кодом.</p>
-      </footer>
     </main>
   )
 }
