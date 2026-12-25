@@ -75,6 +75,18 @@ export interface Cause {
   strength: number
 }
 
+/** Факторы, которые проверяем у каждой вакансии, даже если они в норме. */
+export type FactorId = Extract<CauseId, 'salary' | 'remote' | 'slowReply' | 'manySteps'>
+
+export interface Factor {
+  id: FactorId
+  label: string
+  yours: string
+  usual: string
+  /** Отличие от обычного меньше порога, с которого фактор может быть причиной. */
+  ok: boolean
+}
+
 export interface StageResult {
   stage: Stage
   /** ok: в норме, broken: теряем заметно больше обычного, few: мало данных, чтобы судить. */
@@ -96,6 +108,8 @@ export interface Diagnosis {
   /** Этап, починка которого сильнее всего увеличит число нанятых. */
   bottleneck: StageResult | null
   causes: Cause[]
+  /** Все проверенные факторы, чтобы было видно, что исключено. */
+  factors: Factor[]
   confidence: 'high' | 'medium' | 'low'
   /** За сколько дней обычно закрывают похожие вакансии. */
   usualDaysToClose: number

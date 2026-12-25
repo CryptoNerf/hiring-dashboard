@@ -1,5 +1,5 @@
 import { buildBenchmark, type Benchmark } from './benchmark.js'
-import { findCauses } from './causes.js'
+import { checkFactors, findCauses } from './causes.js'
 import { chanceOfAtMost, shareAtMost } from './stats.js'
 import type { Diagnosis, Stage, StageResult, Vacancy, VacancyNumbers } from './types.js'
 
@@ -61,6 +61,7 @@ export function diagnose(v: Vacancy, market: VacancyNumbers[]): Diagnosis {
     stages,
     bottleneck,
     causes,
+    factors: checkFactors(v, usual),
     confidence: causes.length === 0 ? 'low' : bottleneck!.pValue < 0.001 ? 'high' : 'medium',
     usualDaysToClose: usual.daysToClose,
     overdue: !v.closed && lateness > 1.5,

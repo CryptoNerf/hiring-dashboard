@@ -1,7 +1,7 @@
 import { SEGMENTS } from '../data/segments.js'
 import type { Benchmark } from './benchmark.js'
 import { days, int, money, pct, range, steps } from './format.js'
-import type { Cause, CauseId, Stage, Vacancy } from './types.js'
+import type { Cause, CauseId, Factor, FactorId, Stage, Vacancy } from './types.js'
 
 /** Какой этап может испортить каждая причина. Зарплата не объяснит, почему вакансию не видят. */
 const STAGES_OF: Record<CauseId, Stage[]> = {
@@ -14,6 +14,30 @@ const STAGES_OF: Record<CauseId, Stage[]> = {
   offerBelowRange: ['accept'],
 }
 
+/** Как показать фактор: у вас и обычно. Нужно и для причин, и для факторов в норме. */
+const FACTORS: Record<FactorId, (v: Vacancy, usual: Benchmark) => Pick<Cause, 'label' | 'yours' | 'usual'>> = {
+  salary: (v, usual) => ({
+    label: 'Середина вилки',
+    yours: money((v.salaryFrom + v.salaryTo) / 2),
+    usual: money(usual.salary),
+  }),
+  remote: (v, usual) => ({
+    label: 'Удалёнка или гибрид в тексте',
+    yours: v.remoteInText ? 'указаны' : 'не указаны',
+    usual: `есть у ${pct(usual.remoteShare)}`,
+  }),
+  slowReply: (v, usual) => ({
+    label: 'Первый ответ кандидату',
+    yours: days(v.replyDays),
+    usual: days(usual.replyDays),
+  }),
+  manySteps: (v, usual) => ({
+    label: 'Этапов отбора',
+    yours: int(v.steps),
+    usual: int(usual.steps),
+  }),
+}
+
 /** Каждое правило сравнивает один факт с похожими вакансиями и молчит, если отличие небольшое. */
 const RULES: Record<CauseId, (v: Vacancy, usual: Benchmark) => Omit<Cause, 'id'> | null> = {
   salary: (v, usual) => {
@@ -21,9 +45,7 @@ const RULES: Record<CauseId, (v: Vacancy, usual: Benchmark) => Omit<Cause, 'id'>
     if (gap < 0.1) return null
     return {
       short: `вилка на ${pct(gap)} ниже рынка`,
-      label: 'Середина вилки',
-      yours: money((v.salaryFrom + v.salaryTo) / 2),
-      usual: money(usual.salary),
+      ...FACTORS.salary(v, usual),
       strength: gap / 0.1,
     }
   },
@@ -32,9 +54,7 @@ const RULES: Record<CauseId, (v: Vacancy, usual: Benchmark) => Omit<Cause, 'id'>
     if (v.remoteInText || usual.remoteShare < 0.5) return null
     return {
       short: 'в тексте нет удалёнки',
-      label: 'Удалёнка или гибрид в тексте',
-      yours: 'не указаны',
-      usual: `есть у ${pct(usual.remoteShare)}`,
+      ...FACTORS.remote(v, usual),
       strength: usual.remoteShare,
     }
   },
@@ -69,9 +89,7 @@ const RULES: Record<CauseId, (v: Vacancy, usual: Benchmark) => Omit<Cause, 'id'>
     if (v.replyDays < usual.replyDays * 2 || v.replyDays - usual.replyDays < 3) return null
     return {
       short: `первого ответа ждут ${days(v.replyDays)}`,
-      label: 'Первый ответ кандидату',
-      yours: days(v.replyDays),
-      usual: days(usual.replyDays),
+      ...FACTORS.slowReply(v, usual),
       strength: v.replyDays / usual.replyDays / 2,
     }
   },
@@ -80,9 +98,7 @@ const RULES: Record<CauseId, (v: Vacancy, usual: Benchmark) => Omit<Cause, 'id'>
     if (v.steps - usual.steps < 2) return null
     return {
       short: `${steps(v.steps)} отбора`,
-      label: 'Этапов отбора',
-      yours: int(v.steps),
-      usual: int(usual.steps),
+      ...FACTORS.manySteps(v, usual),
       strength: (v.steps - usual.steps) / 2,
     }
   },
@@ -97,6 +113,15 @@ const RULES: Record<CauseId, (v: Vacancy, usual: Benchmark) => Omit<Cause, 'id'>
       strength: 1 + (v.salaryFrom - v.offeredSalary) / v.salaryFrom,
     }
   },
+}
+
+/** Все факторы с оценкой по тем же порогам, что и у причин. */
+export function checkFactors(v: Vacancy, usual: Benchmark): Factor[] {
+  return (Object.keys(FACTORS) as FactorId[]).map((id) => ({
+    id,
+    ...FACTORS[id](v, usual),
+    ok: RULES[id](v, usual) === null,
+  }))
 }
 
 export function findCauses(v: Vacancy, usual: Benchmark, stage: Stage): Cause[] {

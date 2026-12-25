@@ -1,5 +1,6 @@
 import { explainWithModel, GuardError, type ModelConfig } from '../src/ai/explain.js'
 import { buildFacts } from '../src/ai/facts.js'
+import { explainByRules } from '../src/ai/rules.js'
 import { diagnose } from '../src/core/diagnose.js'
 import type { Explanation } from '../src/core/types.js'
 import { applyEdits, readEdits } from '../src/core/edits.js'
@@ -58,10 +59,14 @@ export async function POST(request: Request): Promise<Response> {
 
   const vacancy = applyEdits(original, edits)
   const similar = dataset.market.filter((v) => v.segment === vacancy.segment).length
-  const facts = buildFacts(vacancy, diagnose(vacancy, dataset.market), similar)
+  const diagnosis = diagnose(vacancy, dataset.market)
+  const facts = buildFacts(vacancy, diagnosis, similar)
 
   try {
-    const explanation = await explainWithModel(facts, config)
+    const answer = await explainWithModel(facts, config)
+    // Причина не найдена: заголовок берём из кода, чтобы догадка модели не выглядела выводом.
+    const unknownCause = diagnosis.status === 'problem' && diagnosis.causes.length === 0
+    const explanation = unknownCause ? { ...answer, headline: explainByRules(vacancy, diagnosis).headline } : answer
     cache.set(key, explanation)
     return json({ explanation, model: config.model })
   } catch (error) {

@@ -41,6 +41,11 @@ export function findProblems(answer: unknown, facts: Facts): string[] {
   }
   if (problems.length > 0) return problems
 
+  // Проблема есть, а причины в цифрах нет: догадка обязана стоять в своём поле, где она подписана как догадка.
+  if (facts.вывод.статус === 'есть проблема' && facts.вывод.причины.length === 0 && !isText(a.hypothesis)) {
+    problems.push('Причина в данных не найдена, поэтому нужна догадка в поле hypothesis')
+  }
+
   // Номера в id отзывов числами из данных не считаем.
   const { отзывы, ...rest } = facts
   const known = new Set(numbersIn(JSON.stringify(rest) + ' ' + отзывы.map((r) => r.text).join(' ')))
