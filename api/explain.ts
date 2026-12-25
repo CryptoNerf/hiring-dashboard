@@ -1,4 +1,4 @@
-import { explainWithModel, GuardError, type ModelConfig } from '../src/ai/explain.js'
+import { explainWithFallback, type ModelConfig } from '../src/ai/explain.js'
 import { buildFacts } from '../src/ai/facts.js'
 import { explainByRules } from '../src/ai/rules.js'
 import { diagnose } from '../src/core/diagnose.js'
@@ -14,7 +14,7 @@ import { buildDataset } from '../src/data/generate.js'
 export const maxDuration = 60
 
 const dataset = buildDataset()
-const cache = new Map<string, Explanation>()
+const cache = new Map<string, { explanation: Explanation; model: string }>()
 
 /** Простая защита от перерасхода. Живёт в памяти одного экземпляра, для продукта нужна общая база. */
 const LIMIT_PER_HOUR = 30
@@ -29,8 +29,8 @@ function overLimit(ip: string): boolean {
 }
 
 function modelConfig(): ModelConfig | null {
-  const { AI_BASE_URL: baseUrl, AI_API_KEY: apiKey, AI_MODEL: model } = process.env
-  return baseUrl && apiKey && model ? { baseUrl, apiKey, model } : null
+  const { AI_BASE_URL: baseUrl, AI_API_KEY: apiKey, AI_MODEL: model, AI_MODEL_FALLBACK: fallbackModel } = process.env
+  return baseUrl && apiKey && model ? { baseUrl, apiKey, model, fallbackModel } : null
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -52,7 +52,7 @@ export async function POST(request: Request): Promise<Response> {
   const edits = readEdits(body?.edits)
   const key = JSON.stringify([original.id, edits])
   const cached = cache.get(key)
-  if (cached) return json({ explanation: cached, model: config.model })
+  if (cached) return json(cached)
 
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown'
   if (overLimit(ip)) return json({ error: 'Слишком много запросов. Попробуйте через час.' }, 429)
@@ -63,18 +63,15 @@ export async function POST(request: Request): Promise<Response> {
   const facts = buildFacts(vacancy, diagnosis, similar)
 
   try {
-    const answer = await explainWithModel(facts, config)
+    const { explanation: answer, model } = await explainWithFallback(facts, config)
     // Причина не найдена: заголовок берём из кода, чтобы догадка модели не выглядела выводом.
     const unknownCause = diagnosis.status === 'problem' && diagnosis.causes.length === 0
     const explanation = unknownCause ? { ...answer, headline: explainByRules(vacancy, diagnosis).headline } : answer
-    cache.set(key, explanation)
-    return json({ explanation, model: config.model })
-  } catch (error) {
-    if (error instanceof GuardError) {
-      console.warn('Ответ модели отклонён:', error.problems)
-      return json({ error: 'ИИ дважды ошибся в данных, поэтому его ответ не показан.' }, 422)
-    }
-    console.error(error)
-    return json({ error: 'ИИ сейчас не отвечает.' }, 502)
+    // Имя модели берём из ответа: ответить могла и запасная.
+    cache.set(key, { explanation, model })
+    return json({ explanation, model })
+  } catch {
+    // Причины уже записаны в журнал. Сайт покажет сохранённое объяснение.
+    return json({ error: 'Живой ИИ сейчас недоступен.' }, 502)
   }
 }

@@ -126,7 +126,7 @@ a.row:hover .cell-title b { text-decoration: underline; text-underline-offset: 3
 
 /* Страница вакансии */
 .source { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 44px; margin-top: 12px; font-size: 14px; color: var(--ink-soft); }
-.source [role='alert'] { flex-basis: 100%; color: var(--loss); }
+.source [role='status'] { flex-basis: 100%; }
 .columns { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 56px; margin-top: 36px; }
 .actions { counter-reset: n; margin-top: 16px; }
 .actions li { counter-increment: n; position: relative; padding: 0 0 20px 40px; }

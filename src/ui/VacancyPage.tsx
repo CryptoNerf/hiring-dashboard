@@ -9,7 +9,7 @@ import type { Diagnosis, Explanation, ReviewTopic, Vacancy } from '../core/types
 import { market, similarTo } from './company'
 import { Counts, Funnel } from './Funnel'
 import { Sandbox } from './Sandbox'
-import { askLiveAi } from './useLiveAi'
+import { askLiveAi, sourceText, unavailableText, type LiveAnswer } from './useLiveAi'
 import type { useVerdicts } from './useVerdicts'
 
 const CONFIDENCE: Record<Diagnosis['confidence'], string> = {
@@ -73,8 +73,8 @@ interface Props extends ReturnType<typeof useVerdicts> {
 
 export function VacancyPage({ original, liveModel, verdicts, setVerdict }: Props) {
   const [edits, setEdits] = useState<Edits>({})
-  const [live, setLive] = useState<Explanation | null>(null)
-  const [request, setRequest] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  const [live, setLive] = useState<LiveAnswer | null>(null)
+  const [request, setRequest] = useState({ busy: false, failed: false })
 
   // Номер запроса: если цифры успели поменяться, опоздавший ответ не показываем.
   const latest = useRef(0)
@@ -84,7 +84,7 @@ export function VacancyPage({ original, liveModel, verdicts, setVerdict }: Props
   const changed = Object.keys(edits).length > 0
 
   // Живой ответ важнее сохранённого, а сохранённый не годится, если цифры поменяли.
-  const explanation = live ?? (changed ? explainByRules(vacancy, diagnosis) : SAVED[original.id])
+  const explanation = live?.explanation ?? (changed ? explainByRules(vacancy, diagnosis) : SAVED[original.id])
   const { bottleneck, causes } = diagnosis
   const verdict = verdicts[original.id]
 
@@ -92,28 +92,23 @@ export function VacancyPage({ original, liveModel, verdicts, setVerdict }: Props
     latest.current++
     setEdits(next)
     setLive(null)
-    setRequest({ busy: false, error: null })
+    setRequest({ busy: false, failed: false })
   }
 
   const ask = async () => {
     const id = ++latest.current
-    setRequest({ busy: true, error: null })
+    setRequest({ busy: true, failed: false })
     try {
       const answer = await askLiveAi(original.id, edits)
       if (id !== latest.current) return
       setLive(answer)
-      setRequest({ busy: false, error: null })
-    } catch (error) {
+      setRequest({ busy: false, failed: false })
+    } catch {
       if (id !== latest.current) return
-      setRequest({ busy: false, error: `${(error as Error).message} Показываем прежнее объяснение.` })
+      setLive(null)
+      setRequest({ busy: false, failed: true })
     }
   }
-
-  const source = live
-    ? `Объяснение только что написала модель ${liveModel}. Числа посчитал код.`
-    : changed
-      ? 'Цифры изменены, поэтому объяснение собрано по шаблону, без ИИ.'
-      : 'Объяснение написал ИИ (Claude) заранее. Числа посчитал код.'
 
   return (
     <>
@@ -142,13 +137,13 @@ export function VacancyPage({ original, liveModel, verdicts, setVerdict }: Props
       </section>
 
       <div className="source">
-        <p>{source}</p>
+        <p>{sourceText(live?.model ?? null, changed)}</p>
         {liveModel && (
           <button type="button" className="quiet" onClick={ask} disabled={request.busy}>
             {request.busy ? 'ИИ думает…' : changed ? 'Объяснить с ИИ' : 'Спросить ИИ заново'}
           </button>
         )}
-        {request.error && <p role="alert">{request.error}</p>}
+        {request.failed && <p role="status">{unavailableText(changed)}</p>}
       </div>
 
       <div className="columns">

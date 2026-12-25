@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '../api/explain.js'
-import { explainWithModel, GuardError } from '../src/ai/explain.js'
+import { explainWithFallback, explainWithModel, GuardError, LIMITS } from '../src/ai/explain.js'
 import { buildFacts } from '../src/ai/facts.js'
 import { findProblems, numbersIn } from '../src/ai/guard.js'
 import { SYSTEM_PROMPT } from '../src/ai/prompt.js'
@@ -8,6 +8,7 @@ import { explainByRules } from '../src/ai/rules.js'
 import { SAVED } from '../src/ai/saved.js'
 import { diagnose } from '../src/core/diagnose.js'
 import { buildDataset } from '../src/data/generate.js'
+import { sourceText, unavailableText } from '../src/ui/useLiveAi.js'
 
 const { vacancies, market } = buildDataset()
 const factsOf = (id: string) => {
@@ -126,5 +127,94 @@ describe('Заголовок живого ответа', () => {
 
   it('остаётся от модели, если причина найдена', async () => {
     expect(await ask('data-analyst', 'Заголовок модели')).toBe('Заголовок модели')
+  })
+})
+
+describe('Когда модель недоступна', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+  const facts = factsOf('data-analyst')
+  const config = { baseUrl: 'https://model.test/v1', apiKey: 'key', model: 'first', fallbackModel: 'second' }
+  const answer = () => Response.json({ choices: [{ message: { content: JSON.stringify(good) } }] })
+  const refuse = (status: number) => async () => new Response('{}', { status })
+  /** Модель молчит, пока запрос не отменят. */
+  const hang = (init: RequestInit) =>
+    new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))
+
+  /** Каждая модель ведёт себя по-своему. Возвращает, кого спрашивали. */
+  const stubModels = (models: Record<string, (init: RequestInit) => Promise<Response>>) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const { model } = JSON.parse(init.body as string) as { model: string }
+      asked.push(model)
+      return models[model](init)
+    })
+    return asked
+  }
+
+  it.each([['неверный ключ', 401], ['лимит', 429]])('%s у обеих моделей: пробует обе и сообщает об отказе', async (_name, status) => {
+    const asked = stubModels({ first: refuse(status), second: refuse(status) })
+    await expect(explainWithFallback(facts, config)).rejects.toThrow(String(status))
+    expect(asked).toEqual(['first', 'second'])
+  })
+
+  it('отказала только первая: отвечает вторая и называет себя', async () => {
+    stubModels({ first: refuse(429), second: async () => answer() })
+    await expect(explainWithFallback(facts, config)).resolves.toEqual({ explanation: good, model: 'second' })
+  })
+
+  it('первая молчит: вторая успевает ответить', async () => {
+    stubModels({ first: hang, second: async () => answer() })
+    await expect(explainWithFallback(facts, config, { total: 2000, first: 30 })).resolves.toMatchObject({ model: 'second' })
+  })
+
+  it('молчат обе: ждём не дольше общего предела, а он меньше 20 секунд', async () => {
+    const asked = stubModels({ first: hang, second: hang })
+    const start = Date.now()
+    await expect(explainWithFallback(facts, config, { total: 120, first: 60 })).rejects.toThrow()
+    expect(Date.now() - start).toBeLessThan(500)
+    expect(asked).toEqual(['first', 'second'])
+    expect(LIMITS.first).toBeLessThan(LIMITS.total)
+    expect(LIMITS.total).toBeLessThan(20_000)
+  })
+
+  it('вторая модель проходит ту же проверку чисел', async () => {
+    const invented = async () => Response.json({ choices: [{ message: { content: JSON.stringify({ ...good, why: 'Рост на 64%.' }) } }] })
+    stubModels({ first: refuse(429), second: invented })
+    await expect(explainWithFallback(facts, config)).rejects.toBeInstanceOf(GuardError)
+  })
+
+  it('без AI_MODEL_FALLBACK спрашивает только одну модель', async () => {
+    const asked = stubModels({ first: refuse(429) })
+    await expect(explainWithFallback(facts, { ...config, fallbackModel: '' })).rejects.toThrow('429')
+    expect(asked).toEqual(['first'])
+  })
+
+  it('сервер отдаёт имя ответившей модели, в том числе из кэша', async () => {
+    vi.stubEnv('AI_BASE_URL', config.baseUrl)
+    vi.stubEnv('AI_API_KEY', 'key')
+    vi.stubEnv('AI_MODEL', 'first')
+    vi.stubEnv('AI_MODEL_FALLBACK', 'second')
+    const content = JSON.stringify(SAVED['go-backend'])
+    const asked = stubModels({ first: refuse(429), second: async () => Response.json({ choices: [{ message: { content } }] }) })
+    const post = async () => {
+      const response = await POST(new Request('http://localhost/api/explain', { method: 'POST', body: '{"vacancyId":"go-backend"}' }))
+      return (await response.json()) as { model: string }
+    }
+    expect((await post()).model).toBe('second')
+    expect((await post()).model).toBe('second')
+    expect(asked).toEqual(['first', 'second'])
+  })
+
+  it('подпись честно говорит, откуда текст', () => {
+    expect(sourceText('second', false)).toContain('second')
+    expect(sourceText(null, false)).toContain('заранее')
+    expect(sourceText(null, true)).toContain('без ИИ')
+    expect(unavailableText(false)).toBe('Живой ИИ сейчас недоступен. Показываем объяснение, подготовленное заранее.')
+    expect(unavailableText(true)).toBe('Живой ИИ сейчас недоступен. Показываем объяснение по алгоритму.')
   })
 })
