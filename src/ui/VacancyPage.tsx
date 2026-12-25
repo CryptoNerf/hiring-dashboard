@@ -241,7 +241,7 @@ export function VacancyPage({ original, liveModel, verdicts, setVerdict }: Props
           <p>
             Почему отказывали вы:{' '}
             {vacancy.rejections
-              .map((r) => `${r.reason.toLowerCase()} (${int(r.count)} ${plural(r.count, 'человек', 'человека', 'человек')})`)
+              .map((r) => `${r.reason.charAt(0).toLowerCase()}${r.reason.slice(1)} (${int(r.count)} ${plural(r.count, 'человек', 'человека', 'человек')})`)
               .join(', ')}
             .
           </p>

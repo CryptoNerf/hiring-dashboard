@@ -190,3 +190,9 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
   .calm-group { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .topic { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (max-width: 380px) {
+  .counts { gap: 4px; }
+  .counts span { font-size: 11px; letter-spacing: -0.01em; }
+  .proof th, .proof td { padding-right: 8px; -webkit-hyphens: auto; hyphens: auto; }
+}
