@@ -12,11 +12,19 @@ export function numbersIn(text: string): string[] {
   return found.map((n) => n.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'))
 }
 
+/** Слова не на русском: английские и на любом другом языке, например «closer» или «不明». */
+export function foreignWordsIn(text: string): string[] {
+  const latin = text.match(/\p{Script=Latin}+/gu) ?? []
+  const other = text.match(/(?:(?![\p{Script=Cyrillic}\p{Script=Latin}])\p{L})+/gu) ?? []
+  return [...latin, ...other].map((word) => word.toLowerCase())
+}
+
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 
 /**
  * Проверяет ответ модели до показа. Возвращает список ошибок, пустой список значит «можно показывать».
  * Главное правило: в тексте не может быть числа, которого нет в данных.
+ * То же с иностранными словами: SQL из вакансии можно, случайное английское слово нельзя.
  */
 export function findProblems(answer: unknown, facts: Facts): string[] {
   if (typeof answer !== 'object' || answer === null) return ['Ответ не объект JSON']
@@ -48,10 +56,16 @@ export function findProblems(answer: unknown, facts: Facts): string[] {
 
   // Номера в id отзывов числами из данных не считаем.
   const { отзывы, ...rest } = facts
-  const known = new Set(numbersIn(JSON.stringify(rest) + ' ' + отзывы.map((r) => r.text).join(' ')))
+  const source = JSON.stringify(rest) + ' ' + отзывы.map((r) => r.text).join(' ')
+  const known = new Set(numbersIn(source))
   const shown = [a.headline, a.why, a.caveat, a.hypothesis, a.ready?.label, a.ready?.text, ...a.actions!.flatMap((x) => [x.title, x.how])]
-  const invented = [...new Set(numbersIn(shown.filter(Boolean).join(' ')).filter((n) => !known.has(n)))]
+  const text = shown.filter(Boolean).join(' ')
+  const invented = [...new Set(numbersIn(text).filter((n) => !known.has(n)))]
   if (invented.length > 0) problems.push(`Чисел нет в данных: ${invented.join(', ')}`)
+
+  const knownWords = new Set(foreignWordsIn(source))
+  const foreign = [...new Set(foreignWordsIn(text).filter((word) => !knownWords.has(word)))]
+  if (foreign.length > 0) problems.push(`Пиши по-русски, этих слов нет в данных: ${foreign.join(', ')}`)
 
   return problems
 }

@@ -47,6 +47,22 @@ describe('Проверка ответов ИИ', () => {
     expect(findProblems({ ...SAVED['java-backend'], hypothesis: null }, factsOf('java-backend'))).toEqual([])
   })
 
+  it.each([
+    ['иероглифы', 'Мало откликаются из-за 不明 формата работы.', '不明'],
+    ['английское слово', 'Поднимите вилку closer к рынку.', 'closer'],
+    ['латинская буква внутри русского слова', 'Поднимите \u0063тавку.', 'c'],
+  ])('ловит чужие слова: %s', (_name, why, word) => {
+    expect(findProblems({ ...good, why }, factsOf('data-analyst'))).toEqual([`Пиши по-русски, этих слов нет в данных: ${word}`])
+  })
+
+  it('пропускает названия из вакансии в любом регистре, но не из чужой', () => {
+    const withTools = { ...good, why: 'Нужны SQL, python и A/B-тесты.' }
+    expect(findProblems(withTools, factsOf('data-analyst'))).toEqual([])
+    expect(findProblems({ ...SAVED['go-backend'], why: 'Нужен опыт с Kafka и Figma.' }, factsOf('go-backend'))).toEqual([
+      'Пиши по-русски, этих слов нет в данных: figma',
+    ])
+  })
+
   it('ловит неполный ответ и чужой отзыв', () => {
     expect(findProblems({}, factsOf('data-analyst')).length).toBeGreaterThan(0)
     const foreign = { ...good, reviewTopics: [{ id: 'go-backend-1', topic: 'Зарплата' }] }
