@@ -93,6 +93,11 @@ describe('Что получает ИИ', () => {
     expect(SYSTEM_PROMPT).toContain('Нельзя утверждать, что удалёнки нет')
   })
 
+  it('запрещает советовать прятать неприятные условия', () => {
+    expect(SYSTEM_PROMPT).toContain('Не советуй убирать, смягчать или прятать в тексте условия')
+    expect(SYSTEM_PROMPT).toContain('Отгулы, доплаты и частоту сам не придумывай')
+  })
+
   it('плохой фактор с другого этапа не выдаётся за причину', () => {
     const v = { ...vacancies.find((x) => x.id === 'data-analyst')!, replyDays: 9 }
     const reply = buildFacts(v, diagnose(v, market), 40).проверенные_факторы[2]
