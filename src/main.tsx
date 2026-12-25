@@ -1,8 +1,7 @@
-import '@fontsource-variable/golos-text'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './ui/App'
-import './ui/styles.css'
+import './index.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

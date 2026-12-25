@@ -24,13 +24,13 @@ export function App() {
   const vacancy = vacancies.find((v) => v.id === id)
 
   return (
-    <main>
+    <main className="mx-auto max-w-[1240px] px-4 pt-6 pb-10 sm:px-6 sm:pt-8 sm:pb-12">
       {vacancy ? (
         <VacancyPage key={vacancy.id} original={vacancy} liveModel={liveModel} {...verdicts} />
       ) : (
         <Overview verdicts={verdicts.verdicts} />
       )}
-      <footer>
+      <footer className="mt-10 border-t pt-4 text-sm text-muted-foreground">
         <p>Прототип. Компания, вакансии, отзывы и рынок придуманы и сгенерированы кодом.</p>
       </footer>
     </main>

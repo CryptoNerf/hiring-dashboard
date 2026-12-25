@@ -18,4 +18,4 @@
 
 **Проверка.** Причины заложены в данные заранее. За 300 прогонов код верно назвал этап и причину в 97% случаев, ложных тревог 3,7% (`npm run eval`). Это проверка логики, а не рынка: данные придуманы.
 
-**Запуск.** `npm install`, `npm run dev`, `npm test`. Для живого ИИ заполните `.env` по образцу `.env.example`, без него работают сохранённые ответы. На сайте отвечает NVIDIA Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl:free`, OpenRouter). React, TypeScript, Vite, функция на Vercel. Сделано вместе с Claude.
+**Запуск.** `npm install`, `npm run dev`, `npm test`. Для живого ИИ заполните `.env` по образцу `.env.example`, без него работают сохранённые ответы. На сайте отвечает NVIDIA Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl:free`, OpenRouter). React, TypeScript, Vite, shadcn/ui, функция на Vercel. Сделано вместе с Claude.

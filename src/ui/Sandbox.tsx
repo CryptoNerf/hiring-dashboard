@@ -1,6 +1,11 @@
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { cleanNumber, EDIT_FIELDS, type Edits, type NumberField } from '../core/edits.js'
 import type { Vacancy } from '../core/types.js'
+import { Fold } from './Fold'
 
 interface Props {
   /** Вакансия с учётом правок. */
@@ -14,7 +19,8 @@ interface Props {
 function NumberInput({ field, value, onChange }: { field: NumberField; value: number; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   return (
-    <input
+    <Input
+      className="h-11 bg-card text-base md:text-base"
       id={`edit-${field}`}
       type="number"
       inputMode="decimal"
@@ -34,34 +40,37 @@ function NumberInput({ field, value, onChange }: { field: NumberField; value: nu
 export function Sandbox({ vacancy, edits, headline, onChange }: Props) {
   const changed = Object.keys(edits).length > 0
   return (
-    <details className="sandbox">
-      <summary>Проверить на других цифрах</summary>
+    <Fold title="Проверить на других цифрах">
       <p>Поменяйте любое число, и вывод пересчитается сразу.</p>
-      <div className="fields">
+      <div className="mt-4 grid grid-cols-2 items-end gap-x-4 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
         {EDIT_FIELDS.map(({ key, label }) => (
-          <label key={key}>
-            <span>{label}</span>
+          <div key={key} className="grid gap-1.5">
+            <Label htmlFor={`edit-${key}`} className="text-sm font-normal text-muted-foreground">
+              {label}
+            </Label>
             <NumberInput field={key} value={vacancy[key]} onChange={(value) => onChange({ ...edits, [key]: value })} />
-          </label>
+          </div>
         ))}
-        <label className="check">
-          <input
+        <div className="col-span-full flex min-h-11 items-center gap-2.5">
+          <Checkbox
             id="edit-remote"
-            type="checkbox"
+            className="size-5"
             checked={vacancy.remoteInText}
-            onChange={(e) => onChange({ ...edits, remoteInText: e.target.checked })}
+            onCheckedChange={(checked) => onChange({ ...edits, remoteInText: checked === true })}
           />
-          <span>В тексте есть удалёнка или гибрид</span>
-        </label>
+          <Label htmlFor="edit-remote" className="text-[15px] font-normal">
+            В тексте есть удалёнка или гибрид
+          </Label>
+        </div>
       </div>
-      <p className="verdict" aria-live="polite">
-        <span>Вывод:</span> {headline}
+      <p className="mt-3 rounded-lg bg-muted px-4 py-3 font-semibold" aria-live="polite">
+        <span className="font-normal text-muted-foreground">Вывод:</span> {headline}
       </p>
       {changed && (
-        <button type="button" className="quiet" onClick={() => onChange({})}>
+        <Button variant="outline" size="lg" className="mt-4 h-10 px-3" onClick={() => onChange({})}>
           Вернуть исходные цифры
-        </button>
+        </Button>
       )}
-    </details>
+    </Fold>
   )
 }
